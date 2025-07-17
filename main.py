@@ -1,3 +1,4 @@
+
 from __future__ import print_function
 
 import argparse
@@ -69,7 +70,7 @@ parser = argparse.ArgumentParser(description='Configurations for WSI Training')
 parser.add_argument('--data_root_dir', type=str, default=None, 
                     help='data directory')
 parser.add_argument('--embed_dim', type=int, default=1024)
-parser.add_argument('--max_epochs', type=int, default=200,
+parser.add_argument('--max_epochs', type=int, default=100,
                     help='maximum number of epochs to train (default: 200)')
 parser.add_argument('--lr', type=float, default=1e-4,
                     help='learning rate (default: 0.0001)')
@@ -98,7 +99,7 @@ parser.add_argument('--model_type', type=str, choices=['clam_sb', 'clam_mb', 'mi
 parser.add_argument('--exp_code', type=str, help='experiment code for saving results')
 parser.add_argument('--weighted_sample', action='store_true', default=False, help='enable weighted sampling')
 parser.add_argument('--model_size', type=str, choices=['small', 'big'], default='small', help='size of model, does not affect mil')
-parser.add_argument('--task', type=str, choices=['task_1_tumor_vs_normal',  'task_2_tumor_subtyping'])
+parser.add_argument('--task', type=str, choices=['task_1_tumor_vs_normal',  'task_2_tumor_subtyping', 'task_gc_subtyping'])
 ### CLAM specific options
 parser.add_argument('--no_inst_cluster', action='store_true', default=False,
                      help='disable instance-level clustering')
@@ -176,7 +177,20 @@ elif args.task == 'task_2_tumor_subtyping':
 
     if args.model_type in ['clam_sb', 'clam_mb']:
         assert args.subtyping 
-        
+
+elif args.task == 'task_gc_subtyping':
+    args.n_classes = 5  # 或根据你的数据集设置类别 
+    dataset = Generic_MIL_Dataset(
+        csv_path='/home/25_niezhengxin/workplace/MyMIL/data/gc_labels/TCTGC_5classes_all.csv',  # 假设你有一个CSV文件包含训练/验证/测试集路径和标签
+        # csv_path='/home/25_niezhengxin/workplace/MyMIL/data/gc_labels/all_label_new.csv'    ,
+        data_dir_s = args.data_root_dir,
+        shuffle=False,  
+        print_info=True,
+        label_dict = {'nilm': 0, 'ascus': 1, 'lsil': 2, 'asch': 3, 'hsil': 4},  # 假设你的标签 'label1' 'label2'
+        # label_dict = {'NILM': 0, 'ASCUS': 1, 'LSIL': 2, 'ASCH': 3, 'HSIL': 4},
+        patient_strat=False,
+        ignore=[],
+    )       
 else:
     raise NotImplementedError
     
@@ -210,5 +224,3 @@ if __name__ == "__main__":
     results = main(args)
     print("finished!")
     print("end script")
-
-

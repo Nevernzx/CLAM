@@ -1,0 +1,1 @@
+{'task': 'task_gc_subtyping', 'split': 'test', 'save_dir': './eval_results/EVAL_clam_sb_baseline', 'models_dir': 'results/clam_sb_baseline_s827', 'model_type': 'clam_sb', 'drop_out': 0.25, 'model_size': 'small'}

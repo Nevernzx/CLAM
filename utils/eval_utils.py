@@ -10,7 +10,7 @@ import os
 import pandas as pd
 from utils.utils import *
 from utils.core_utils import Accuracy_Logger
-from sklearn.metrics import roc_auc_score, roc_curve, auc
+from sklearn.metrics import roc_auc_score, roc_curve, auc, f1_score, recall_score, precision_score, confusion_matrix
 from sklearn.preprocessing import label_binarize
 import matplotlib.pyplot as plt
 
@@ -50,10 +50,16 @@ def eval(dataset, args, ckpt_path):
     
     print('Init Loaders')
     loader = get_simple_loader(dataset)
-    patient_results, test_error, auc, df, _ = summary(model, loader, args)
+    patient_results, test_error, auc, test_f1, test_recall, test_precision, test_sensitivity, test_specificity, df, acc_logger = summary(model, loader, args)
     print('test_error: ', test_error)
     print('auc: ', auc)
-    return model, patient_results, test_error, auc, df
+    print('f1: ', test_f1)
+    print('recall: ', test_recall)
+    print('precision: ', test_precision)
+    print('sensitivity: ', test_sensitivity)
+    print('specificity: ', test_specificity)
+    return model, patient_results, test_error, auc, test_f1, test_recall, test_precision, test_sensitivity, test_specificity, df, acc_logger
+
 
 def summary(model, loader, args):
     acc_logger = Accuracy_Logger(n_classes=args.n_classes)
@@ -64,6 +70,9 @@ def summary(model, loader, args):
     all_probs = np.zeros((len(loader), args.n_classes))
     all_labels = np.zeros(len(loader))
     all_preds = np.zeros(len(loader))
+
+    all_pred = []
+    all_label = []
 
     slide_ids = loader.dataset.slide_data['slide_id']
     patient_results = {}
@@ -80,6 +89,8 @@ def summary(model, loader, args):
         all_probs[batch_idx] = probs
         all_labels[batch_idx] = label.item()
         all_preds[batch_idx] = Y_hat.item()
+        all_pred.append(Y_hat.cpu())
+        all_label.append(label.cpu())
         
         patient_results.update({slide_id: {'slide_id': np.array(slide_id), 'prob': probs, 'label': label.item()}})
         
@@ -89,10 +100,39 @@ def summary(model, loader, args):
     del data
     test_error /= len(loader)
 
+    # 新增：计算F1、Recall、Precision、Sensitivity、Specificity
+    all_label = np.array([int(x) for x in all_label])
+    all_pred = np.array([int(x) for x in all_pred])
+
+    test_f1 = f1_score(all_label, all_pred, average='macro')
+    test_recall = recall_score(all_label, all_pred, average='macro')
+    test_precision = precision_score(all_label, all_pred, average='macro')
+    test_sensitivity = test_recall  # 敏感性就是召回率
+
+    cm = confusion_matrix(all_label, all_pred)
+    if args.n_classes == 2:
+        if cm.shape == (2,2):
+            tn, fp, fn, tp = cm.ravel()
+            test_specificity = tn / (tn + fp) if (tn + fp) > 0 else 0.0
+        else:
+            test_specificity = 0.0
+    else:
+        specificities = []
+        for i in range(args.n_classes):
+            if i in all_label:
+                tp = cm[i, i]
+                fp = np.sum(cm[:, i]) - tp
+                fn = np.sum(cm[i, :]) - tp
+                tn = np.sum(cm) - tp - fp - fn
+                specificity = tn / (tn + fp) if (tn + fp) > 0 else 0.0
+                specificities.append(specificity)
+            else:
+                specificities.append(0.0)
+        test_specificity = np.mean(specificities)
+
     aucs = []
     if len(np.unique(all_labels)) == 1:
         auc_score = -1
-
     else: 
         if args.n_classes == 2:
             auc_score = roc_auc_score(all_labels, all_probs[:, 1])
@@ -115,4 +155,4 @@ def summary(model, loader, args):
     for c in range(args.n_classes):
         results_dict.update({'p_{}'.format(c): all_probs[:,c]})
     df = pd.DataFrame(results_dict)
-    return patient_results, test_error, auc_score, df, acc_logger
+    return patient_results, test_error, auc_score, test_f1, test_recall, test_precision, test_sensitivity, test_specificity, df, acc_logger
