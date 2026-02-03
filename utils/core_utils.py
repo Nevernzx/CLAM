@@ -152,7 +152,22 @@ def train(datasets, cur, args):
             model = CLAM_MB(**model_dict, instance_loss_fn=instance_loss_fn)
         else:
             raise NotImplementedError
-    
+    elif args.model_type == 'sfa':
+        from models.model_sfa import SaF_HA
+        import ml_collections
+        config = ml_collections.ConfigDict()
+        # config.text_prompt = args.text_prompt
+        coarse_to_fine_mapping = {0: [0], 1: [1, 2, 3, 4]}
+        config.topk_scan = getattr(args, 'topk', 200)
+        config.visual_feature_dim = getattr(args, 'input_size', 1536)
+        config.dropout = getattr(args, 'drop_out', 0.25)
+       
+        model = SaF_HA(
+            config=config,
+            n_classes=[2, 5],
+            coarse_to_fine_mapping=coarse_to_fine_mapping,
+            dropout=args.drop_out
+        )
     else: # args.model_type == 'mil'
         if args.n_classes > 2:
             model = MIL_fc_mc(**model_dict)
@@ -299,7 +314,7 @@ def train_loop(epoch, model, loader, optimizer, n_classes, writer = None, loss_f
     for batch_idx, (data, label) in enumerate(loader):
         data, label = data.to(device), label.to(device)
 
-        logits, Y_prob, Y_hat, _, _ = model(data)
+        logits, Y_prob, Y_hat = model(data)
         
         acc_logger.log(Y_hat, label)
         loss = loss_fn(logits, label)
@@ -315,6 +330,23 @@ def train_loop(epoch, model, loader, optimizer, n_classes, writer = None, loss_f
         # backward pass
         loss.backward()
         # step
+        
+        if batch_idx % 20 == 0:
+            try:
+                # feature_extractor 是一个 Sequential(nn.Linear, nn.ReLU, nn.Dropout)
+                # 所以第一个线性层是 model.feature_extractor[0]
+                grad = model.feature_extractor[0].weight.grad
+                if grad is not None:
+                    grad_abs_mean = grad.abs().mean().item()
+                    print(f"\n[Upstream Grad Check, Batch {batch_idx}] feature_extractor grad mean: {grad_abs_mean:.3e}")
+                    if grad_abs_mean == 0.0:
+                        print("  -> FATAL: Gradient is ZERO even at the feature extractor!")
+                    else:
+                        print("  -> SUCCESS: Gradient is NOT ZERO at the feature extractor!")
+                else:
+                    print(f"\n[Upstream Grad Check, Batch {batch_idx}] feature_extractor grad is None.")
+            except Exception as e:
+                print(f"Error checking gradient: {e}")
         optimizer.step()
         optimizer.zero_grad()
 
@@ -348,7 +380,7 @@ def validate(cur, epoch, model, loader, n_classes, early_stopping = None, writer
         for batch_idx, (data, label) in enumerate(loader):
             data, label = data.to(device, non_blocking=True), label.to(device, non_blocking=True)
 
-            logits, Y_prob, Y_hat, _, _ = model(data)
+            logits, Y_prob, Y_hat= model(data)
 
             acc_logger.log(Y_hat, label)
             
@@ -498,7 +530,7 @@ def summary(model, loader, n_classes):
         data, label = data.to(device), label.to(device)
         slide_id = slide_ids.iloc[batch_idx]
         with torch.inference_mode():
-            logits, Y_prob, Y_hat, _, _ = model(data)
+            logits, Y_prob, Y_hat= model(data)
 
         acc_logger.log(Y_hat, label)
         probs = Y_prob.cpu().numpy()

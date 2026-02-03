@@ -13,16 +13,16 @@ DATA_ROOT_DIR='/data/wsi/TCTGC50k-features/gigapath-coarse'
 # 3. 待评估的模型所在的实验代码 (源)
 #    这个名字通常对应于一个包含多个交叉验证折 (fold_0, fold_1, ...) 结果的文件夹。
 #    根据你的命令，你的结构可能是 results/task_2_tumor_subtyping_CLAM_50_s1/
-MODELS_EXP_CODE='clam_sb_baseline_s827'
+MODELS_EXP_CODE='clam_mb_baseline_s827'
 
 # 4. 保存汇总结果的实验代码 (目标)
 #    评估脚本会把所有折的结果汇总，并保存到这个新的实验文件夹下。
-SAVE_EXP_CODE='clam_sb_baseline'
+SAVE_EXP_CODE='clam_mb_baseline'
 
 
 # --- 固定的模型和任务参数 (根据你的指令) ---
 TASK_NAME='task_gc_subtyping'
-MODEL_TYPE='clam_sb'
+MODEL_TYPE='clam_mb'
 EMBED_DIM=1536
 TOTAL_FOLDS=5 # k=10
 
